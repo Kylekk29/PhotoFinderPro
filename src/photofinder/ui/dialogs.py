@@ -1,7 +1,7 @@
 """Face picker: a reference photo with several people shows numbered faces; the user clicks the person."""
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QGridLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from .. import theme, thumbs
 from ..i18n import tr
@@ -23,9 +23,12 @@ class FacePickerDialog(QDialog):
         self.choice = None
         self.boxes = boxes
         self.setWindowTitle(tr("邊個係你要搵嘅人?"))
-        self.setStyleSheet(theme.viewer_qss())
+        self.setStyleSheet(theme.viewer_qss() + "QPushButton:focus { border: 1px solid #7aa2ff; }")
+        available = self.screen().availableGeometry()
         im = thumbs.full_image(path)
-        self.scale = min(1000 / im.width, 620 / im.height, 1.0)
+        preview_width = max(1, min(1000, available.width() - 80))
+        preview_height = max(1, min(620, available.height() - 260))
+        self.scale = min(preview_width / im.width, preview_height / im.height, 1.0)
         im = im.resize((max(1, int(im.width * self.scale)), max(1, int(im.height * self.scale))))
         pm = QPixmap.fromImage(pil_to_qimage(im))
         p = QPainter(pm)
@@ -49,22 +52,36 @@ class FacePickerDialog(QDialog):
         self.label.setPixmap(pm)
         self.label.setFixedSize(pm.size())
         self.label.setCursor(Qt.PointingHandCursor)
-        row = QHBoxLayout()
-        row.addStretch(1)
+        preview = QScrollArea()
+        preview.setAlignment(Qt.AlignCenter)
+        preview.setWidget(self.label)
+
+        choices = QWidget()
+        grid = QGridLayout(choices)
+        grid.setContentsMargins(0, 0, 0, 0)
         for n in range(1, len(boxes) + 1):
             b = QPushButton(tr("揀第 {n} 個", n=n))
             b.clicked.connect(lambda _=False, i=n - 1: self._pick(i))
-            row.addWidget(b)
+            row, column = divmod(n - 1, 3)
+            grid.addWidget(b, row, column)
+        choice_scroll = QScrollArea()
+        choice_scroll.setWidgetResizable(True)
+        choice_scroll.setWidget(choices)
+        choice_scroll.setMaximumHeight(148)
+
         skip = QPushButton(tr("略過呢張"))
         skip.clicked.connect(self.reject)
-        row.addWidget(skip)
-        row.addStretch(1)
+        hint = QLabel(tr("呢張相入面有幾個人。撳相上面嘅面,或者撳下面嘅掣,揀你要搵嗰個。"), alignment=Qt.AlignCenter)
+        hint.setWordWrap(True)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 18, 20, 18)
         lay.setSpacing(14)
-        lay.addWidget(QLabel(tr("呢張相入面有幾個人。撳相上面嘅面,或者撳下面嘅掣,揀你要搵嗰個。"), alignment=Qt.AlignCenter))
-        lay.addWidget(self.label, 0, Qt.AlignCenter)
-        lay.addLayout(row)
+        lay.addWidget(hint)
+        lay.addWidget(preview, 1)
+        lay.addWidget(choice_scroll)
+        lay.addWidget(skip, 0, Qt.AlignHCenter)
+        self.resize(min(max(480, pm.width() + 56), available.width() - 32),
+                    min(pm.height() + 250, available.height() - 48))
 
     def _pick(self, i):
         self.choice = i

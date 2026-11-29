@@ -1,4 +1,4 @@
-Photo Finder Pro 1.0.1
+Photo Finder Pro 1.1.0
 ======================
 
 ENGLISH
@@ -6,8 +6,8 @@ ENGLISH
 Finds all photos of one person in your photo folders (face matching) and copies the matches to a folder you choose.
 
 Two ways to get it (you only need one):
-- Setup (recommended): double-click PhotoFinderPro-1.0.1-x64-Setup.exe and follow the wizard. No admin rights needed. It adds a Start menu entry; uninstall from Windows Settings -> Apps.
-- Portable: double-click PhotoFinderPro-1.0.1-x64-Portable.exe. Nothing is installed. The first start takes a few seconds while it unpacks.
+- Setup (recommended): double-click PhotoFinderPro-1.1.0-x64-Setup.exe and follow the wizard. No admin rights needed. It adds a Start menu entry; uninstall from Windows Settings -> Apps.
+- Portable: double-click PhotoFinderPro-1.1.0-x64-Portable.exe. Nothing is installed. The first start takes a few seconds while it unpacks.
 
 Windows may show "Windows protected your PC" (SmartScreen), because this app is not code-signed.
 Click "More info" -> "Run anyway". This only appears the first time.
@@ -22,8 +22,8 @@ Click "More info" -> "Run anyway". This only appears the first time.
 通过人脸比对,在您的照片文件夹中找出同一个人的所有照片,并复制到您指定的文件夹。
 
 有两种使用方式(任选其一):
-- 安装版(推荐):双击 PhotoFinderPro-1.0.1-x64-Setup.exe,按向导操作。无需管理员权限,会创建开始菜单快捷方式;如需卸载,请在 Windows“设置 → 应用”中进行,或使用开始菜单里的卸载快捷方式。
-- 便携版:双击 PhotoFinderPro-1.0.1-x64-Portable.exe,不会安装任何内容。首次启动需要几秒钟解压。
+- 安装版(推荐):双击 PhotoFinderPro-1.1.0-x64-Setup.exe,按向导操作。无需管理员权限,会创建开始菜单快捷方式;如需卸载,请在 Windows“设置 → 应用”中进行,或使用开始菜单里的卸载快捷方式。
+- 便携版:双击 PhotoFinderPro-1.1.0-x64-Portable.exe,不会安装任何内容。首次启动需要几秒钟解压。
 
 Windows 可能会显示“Windows 已保护你的电脑”(SmartScreen),因为本程序没有代码签名。
 请点击“更多信息”->“仍要运行”。这只会在首次运行时出现。

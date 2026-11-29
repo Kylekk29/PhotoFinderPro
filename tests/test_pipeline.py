@@ -94,7 +94,32 @@ def test_unreadable_file_is_recorded_as_error(tmp_path, home):
     (d / "broken.jpg").write_bytes(b"not an image")
     idx = index_mod.Index()
     r = scanner.scan(str(d), idx, FakeEngine())
-    assert r["scanned"] == 1 and idx.stats() == {"error": 1}
+    assert r["scanned"] == 0 and r["failed"] == 1 and idx.stats() == {"error": 1}
+
+
+def test_unavailable_folder_is_reported_separately_from_photos(tmp_path, make_photo, home):
+    photo = make_photo("available", "a.png", 5)
+    missing = str(tmp_path / "unavailable")
+    res = scanner.scan([(missing, True), (str(photo.parent), True)],
+                       index_mod.Index(), FakeEngine())
+    assert res["folder_errors"] == [missing]
+    assert res["total"] == res["scanned"] == 1 and res["failed"] == 0
+
+
+def test_changed_photo_invalidates_its_verdict_after_successful_reanalysis(tmp_path, make_photo, home):
+    photo = make_photo("album", "a.png", 5)
+    idx, eng = index_mod.Index(), FakeEngine()
+    scanner.scan(photo.parent, idx, eng)
+    run = idx.create_run("review", [str(photo.parent)], tmp_path / "output", 0.3, 0.5)
+    idx.set_verdicts(run, [str(photo)], "yes")
+
+    photo.write_bytes(b"temporarily unreadable")
+    assert scanner.scan(photo.parent, idx, eng)["failed"] == 1
+    assert idx.verdicts(run) == {str(photo): "yes"}
+
+    make_photo("album", "a.png", 6, size=(80, 80))
+    assert scanner.scan(photo.parent, idx, eng)["scanned"] == 1
+    assert idx.verdicts(run) == {}
 
 
 def test_tiers():

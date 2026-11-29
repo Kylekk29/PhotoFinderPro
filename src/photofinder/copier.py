@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import time
+from itertools import count
 from pathlib import Path
 
 import numpy as np
@@ -187,24 +188,6 @@ class LiveCopier:
         if self.on_match is not None:
             self.on_match(tier, score, path, box)
 
-    def copy_existing(self, results, boxes, stop_event=None, progress_cb=None):
-        """Copy matches among photos that were already scanned (a new search over scanned folders).
-
-        results = [(score, path)]. A photo that can no longer be read is logged and skipped.
-        """
-        for i, (score, path) in enumerate(results, 1):
-            if stop_event is not None and stop_event.is_set():
-                break
-            try:
-                self._copy(path, score, boxes.get(path))
-            except DiskLow:
-                raise
-            except Exception as e:
-                self.writer.writerow(["", f"{score * 100:.1f}", path, "", f"ERROR: {e}"])
-                self.log_file.flush()
-            if progress_cb:
-                progress_cb(i, len(results), path)
-
     def close(self):
         self.log_file.close()
 
@@ -239,24 +222,45 @@ FINAL_DIR = "final"
 
 
 def export_final(items, run_dir, source_folders=(), progress_cb=None, stop_event=None):
-    """Copy the reviewed result set [(score, path)] into <run_dir>/final/ (copy only, verified, never
-    overwrites). Earlier copies in confirmed/ and maybe/ stay where they are. Returns (counts, log_path)."""
+    """Copy the current result set to a fresh final/ or final_N/ folder.
+
+    Returns (counts, log_path), with the log beside the folder so its source paths stay out of shared exports.
+    """
+    run_dir = _resolved(run_dir)
     validate_output_root(run_dir, source_folders)
-    counts, rows = {}, []
-    for i, (score, src) in enumerate(items, 1):
-        if stop_event is not None and stop_event.is_set():
-            break
+    run_dir.mkdir(parents=True, exist_ok=True)
+    for n in count(1):
+        name = FINAL_DIR if n == 1 else f"{FINAL_DIR}_{n}"
+        folder = run_dir / name
+        log = run_dir / f"{name}_log.csv"
+        inside_roots(folder, [run_dir])
+        inside_roots(log, [run_dir])
+        if log.exists():
+            continue
         try:
-            status, dest = safe_copy(src, FINAL_DIR, run_dir)
-        except Exception as e:
-            status, dest = f"ERROR: {e}", ""
-        key = "ERROR" if status.startswith("ERROR") else status
-        counts[key] = counts.get(key, 0) + 1
-        rows.append([FINAL_DIR, f"{score * 100:.1f}", src, str(dest), status])
-        if progress_cb:
-            progress_cb(i, len(items), src)
-    log = unique_path(Path(run_dir), f"final_log_{time.strftime('%Y%m%d_%H%M%S')}", ".csv")
-    return counts, write_csv(log, LOG_HEADER, rows, run_dir)
+            folder.mkdir()
+        except FileExistsError:
+            continue
+        break
+
+    counts = {}
+    with log.open("x", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(LOG_HEADER)
+        for i, (score, src) in enumerate(items, 1):
+            if stop_event is not None and stop_event.is_set():
+                counts["stopped"] = 1
+                break
+            try:
+                status, dest = safe_copy(src, name, run_dir)
+            except Exception as e:
+                status, dest = f"ERROR: {e}", ""
+            key = "ERROR" if status.startswith("ERROR") else status
+            counts[key] = counts.get(key, 0) + 1
+            writer.writerow([FINAL_DIR, f"{score * 100:.1f}", src, str(dest), status])
+            if progress_cb:
+                progress_cb(i, len(items), src)
+    return counts, log
 
 
 def write_csv(path, header, rows, root):

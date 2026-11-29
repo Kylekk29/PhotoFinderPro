@@ -17,13 +17,11 @@ EN = {
         "There are several people in this photo. Click a face, or use the buttons below, to choose who to look for.",
     # --- result grid
     "選取本頁全部": "Select page",
-    "🔒 全部喺你部電腦度運算 · 原相只會讀取,唔會改動、搬走或者上載":
-        "🔒 Everything runs on your computer · originals are only read, never changed, moved or uploaded",
     "上一頁": "Previous page",
     "下一頁": "Next page",
     "共 {n} 張 · 第 {p}/{t} 頁": "{n} photos · page {p}/{t}",
     "共 {n} 張": "{n} photos",
-    "搵返一個人嘅所有相": "Find every photo of one person",
+    "搵返一個人嘅所有相": "Find photos that may contain the same person",
     "未有確認嘅相": "No confirmed photos yet",
     "俾幾張參考相,Photo Finder Pro 會喺你嘅相片資料夾入面搵晒佢出嚟,再複製一份去結果資料夾。":
         "Give it a few reference photos and Photo Finder Pro searches your photo folders for that person, "
@@ -38,9 +36,13 @@ EN = {
         "Photos marked \"Not them\" are kept here and left out of the final result. "
         "The files themselves are never deleted.",
     "相似度 {s}%": "Match {s}%",
-    "加入相片資料夾": "Add photo folders",
     "加入參考相": "Add references",
-    "撳「開始搜尋」": "Click \"Start search\"",
+    "參考相": "Reference photos",
+    "搜尋名稱": "Search name",
+    "貼上相片": "Paste image",
+    "由剪貼簿加入相片 (Ctrl+V)": "Add a photo from the clipboard (Ctrl+V)",
+    "進階設定": "Advanced options",
+    "搜尋設定": "Search setup",
     # --- history
     "搜尋歷史:名、日期、資料夾…": "Filter history: name, date, folder…",
     "未有搜尋紀錄": "No searches yet",
@@ -72,8 +74,8 @@ EN = {
     "移除所選": "Remove",
     "全部清除": "Clear all",
     "(撳選,再按「移除所選」或者右鍵移除)": "(select it, then click \"Remove\" or right-click)",
-    "{n} 張參考相,{m} 個參考臉(連鏡像)。越多張、越多年份越準。":
-        "{n} reference photos, {m} reference faces (with mirrored). More photos from more years = better accuracy.",
+    "參考相數量:{n}。可用唔同年份嘅清楚相片。":
+        "Reference photos: {n}. Try clear photos from different years.",
     "未有參考相。加入幾張清楚嘅正面相。": "No reference photos yet. Add a few clear, front-facing ones.",
     "準確度": "Accuracy",
     "越低越寬鬆,搵到更多但可能有錯。": "Lower is looser: finds more, with more mistakes.",
@@ -94,16 +96,19 @@ EN = {
     "結果資料夾:{d}\n再撳「開始搜尋」會繼續放入呢個資料夾;想開新資料夾請撳「新搜尋」。":
         "Results folder: {d}\nStarting again continues in this folder; click \"New search\" for a new one.",
     "未開始。撳「開始搜尋」會喺輸出資料夾入面開一個新資料夾。注意:每次搜尋都會重新複製符合嘅相,會用多啲磁碟空間。":
-        "Not started. \"Start search\" creates a new folder inside the output folder. "
-        "Note: every search copies its matches again and uses more disk space.",
+        "A new results folder is created when you start.",
     # --- tabs, toolbar
-    "確認 {n}": "Confirmed {n}",
+    "符合 {n}": "Matches {n}",
     "待你確認 {n}": "To review {n}",
     "已排除 {n}": "Excluded {n}",
     "搜尋歷史": "History",
+    "沿用參考相": "Reuse references",
+    "用呢個人嘅參考相開新搜尋": "Start a new search with this person's references",
+    "呢次搜尋冇可沿用嘅參考相。": "This search has no references to reuse.",
+    "已沿用參考相。揀資料夾後就可以開始搜尋。": "References reused. Choose folders to start a new search.",
     "縮圖大小": "Thumbnail size",
     "匯出最終結果": "Export final",
-    "將確認嘅相複製到結果資料夾嘅 final 入面": "Copies the confirmed photos into the \"final\" folder of this search",
+    "將符合嘅相複製到新嘅 final 資料夾": "Copies matches into a new final export folder",
     "更多": "More",
     "重新整理": "Refresh",
     "複製結果": "Copy results",
@@ -127,7 +132,15 @@ EN = {
     "揀參考相": "Choose reference photos",
     "相片": "Photos",
     "正在分析參考相…": "Analysing reference photos…",
-    "參考相已更新。": "Reference photos updated.",
+    "已加入 {n} 張參考相。": "Added {n} reference photos.",
+    "未有加入參考相。": "No reference photos were added.",
+    "{n} 張相片無法讀取": "{n} photos could not be read",
+    "剪貼簿冇相片可以加入。": "No photo found on the clipboard.",
+    "未能匯入剪貼簿嘅相片。": "Could not import the clipboard image.",
+    "呢啲相已經係參考相。": "These photos are already used as references.",
+    "用呢張相做參考": "Use as reference",
+    "將呢張相入面嘅人臉加入參考相 (R)": "Use a face in this photo as a reference (R)",
+    "未審核": "Unreviewed",
     "從參考相移除呢張?\n{p}\n\n只係由參考相清單移除,唔會刪除相片檔案。":
         "Remove this photo from the references?\n{p}\n\nOnly the reference list changes; the photo file is never deleted.",
     "已移除一張參考相。": "Removed one reference photo.",
@@ -154,15 +167,16 @@ EN = {
     "掃描中…結果放入:{d}": "Scanning… results go to: {d}",
     "正在列出相片…": "Listing photos…",
     "搜尋完成": "Search complete",
+    "搜尋完成,有項目未能檢查": "Search complete with unchecked items",
+    "無法讀取嘅資料夾:{folders}": "Could not read folders: {folders}",
     "已停止": "Stopped",
     "磁碟空間不足,已停止": "Stopped: disk space low",
     "輸出磁碟剩餘空間不足,已停止。": "Stopped: the output disk is running low on space. ",
     "已停止。": "Stopped. ",
-    "完成:共 {total} 張,新掃描 {scanned},跳過 {skipped},失敗 {failed};已複製 {copied}。":
-        "Done: {total} photos, {scanned} newly scanned, {skipped} skipped, {failed} failed; copied {copied}.",
-    "{a} 張確認 + {b} 張待你確認": "{a} confirmed + {b} to review",
-    "先複製已掃描過嘅 {n} 張符合嘅相…": "First copying {n} matches from photos already scanned…",
-    "掃描新相…可以隨時停止,下次會由停低嗰度繼續。": "Scanning new photos… you can stop at any time and continue later.",
+    "共 {total} 張 · 掃描 {scanned} · 沿用快取 {skipped} · 失敗 {failed}":
+        "{total} photos · {scanned} scanned · {skipped} cached · {failed} failed",
+    "{a} 張符合 + {b} 張待你確認": "{a} matches + {b} to review",
+    "掃描新相…可以隨時停止,下次會由停低嗰度繼續。": "Checking photos… you can stop at any time and continue later.",
     "列出相片中…": "Listing…",
     "{r} 張/秒": "{r} photos/s",
     "已處理": "Processed",
@@ -178,14 +192,14 @@ EN = {
     "複製完成 {c};記錄:{log}": "Copy finished {c}; log: {log}",
     "複製完成": "Copy finished",
     "請先完成一次搜尋,再匯出最終結果。": "Run a search first, then export the final result.",
-    "冇確認嘅相可以匯出。": "There are no confirmed photos to export.",
-    "會將 {n} 張確認相複製到\n{d}\\。待確認嘅 {m} 張同已排除嘅唔會包括。原相唔會改動。":
-        "{n} confirmed photos will be copied to\n{d}\\\nThe {m} photos to review and the excluded ones are not "
-        "included. Your originals are never changed.",
-    "匯出完成 {c};記錄:{log}": "Export finished {c}; log: {log}",
+    "冇符合嘅相可以匯出。": "There are no matches to export.",
+    "會喺 {d} 建立新嘅 final 資料夾,匯出 {n} 張相。\n{a} 張由你確認,{b} 張係未確認嘅高相似度結果。":
+        "Export {n} photos to a new final folder under {d}.\n"
+        "{a} confirmed by you, {b} unreviewed high-similarity matches.",
     "匯出完成": "Export finished",
-    "已匯出 {n} 張到 final 資料夾": "Exported {n} photos to the final folder",
-    "匯出完成。要開啟 final 資料夾嗎?": "Export finished. Open the final folder?",
+    "匯出完成,有相片未能複製": "Export finished with copy errors",
+    "已匯出 {n} 張;記錄:{log}": "Exported {n} photos. Log: {log}",
+    "要開啟今次匯出嘅資料夾嗎?": "Open this export folder?",
     "冇無法檢查嘅相。": "There are no unchecked photos.",
     "已匯出 {n} 張:{log}": "Exported {n}: {log}",
     "已匯出無法檢查清單": "Unchecked list exported",

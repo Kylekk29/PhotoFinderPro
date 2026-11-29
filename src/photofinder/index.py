@@ -78,14 +78,20 @@ class Index:
         return True
 
     def save(self, path, size, mtime_ns, status, engine_version, faces=()):
-        with self.lock:
+        with self.lock, self.db:
+            previous = self.db.execute("SELECT size, mtime_ns FROM files WHERE path=?", (path,)).fetchone()
+            if previous is not None:
+                if status == "error":
+                    # A temporary read error clears faces but keeps the last metadata used by reviews.
+                    size, mtime_ns = previous
+                elif status in ("ok", "noface") and previous != (size, mtime_ns):
+                    self.db.execute("DELETE FROM verdicts WHERE path=?", (path,))
             self.db.execute("DELETE FROM faces WHERE path=?", (path,))
             self.db.execute("INSERT OR REPLACE INTO files VALUES(?,?,?,?,?)",
                             (path, size, mtime_ns, status, engine_version))
             for i, (box, score, emb) in enumerate(faces):
                 self.db.execute("INSERT OR REPLACE INTO faces VALUES(?,?,?,?,?,?,?,?,?)",
                                 (path, mtime_ns, i, *box, score, np.asarray(emb, np.float32).tobytes()))
-            self.db.commit()
 
     def commit(self):
         with self.lock:
@@ -96,18 +102,27 @@ class Index:
             self.db.commit()
             self.db.close()
 
-    def embeddings(self):
-        """(paths per face row, matrix N x 128, boxes) for current versions of scanned files."""
+    def embeddings(self, path_filter=None):
+        """(paths per face row, matrix N x 128, boxes) for matching indexed paths."""
         with self.lock:
-            rows = self.db.execute(
+            query = self.db.execute(
                 "SELECT f.path, f.emb, f.x, f.y, f.w, f.h FROM faces f JOIN files s "
-                "ON s.path=f.path AND s.mtime_ns=f.mtime_ns").fetchall()
+                "ON s.path=f.path AND s.mtime_ns=f.mtime_ns")
+            rows = query.fetchall() if path_filter is None else [row for row in query if path_filter(row[0])]
         paths_ = [r[0] for r in rows]
         if not rows:
             mat = np.zeros((0, EMB_DIM), np.float32)
         else:
             mat = np.frombuffer(b"".join(r[1] for r in rows), np.float32).reshape(-1, EMB_DIM)
         return paths_, mat, [(r[2], r[3], r[4], r[5]) for r in rows]
+
+    def cached_faces(self, path, mtime_ns):
+        """Faces for one file after its current metadata has been checked with is_done()."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT x, y, w, h, score, emb FROM faces WHERE path=? AND mtime_ns=? ORDER BY idx",
+                (path, mtime_ns)).fetchall()
+        return [(row[:4], row[4], np.frombuffer(row[5], np.float32)) for row in rows]
 
     # ---- searches ("runs"): one results folder + its own reference faces each ------------------------
     _RUN_COLS = "id, name, created, folders, run_dir, low, high, finished, confirmed, maybe"

@@ -11,8 +11,7 @@ from .i18n import tr
 
 
 class ScanWorker(QThread):
-    """One search: first copy the matches among photos that are already scanned (so a new search over
-    scanned folders is almost instant and its folder is complete), then scan the rest."""
+    """Search the selected folders, reusing cached faces for unchanged photos."""
     progress = Signal(int, int, str)
     matched = Signal(str, float, str, object)   # tier, score, path, face box
     phase = Signal(str)
@@ -36,19 +35,11 @@ class ScanWorker(QThread):
             live = copier.LiveCopier(self.refs, self.low, self.high, self.out_root, self.folders,
                                      on_match=lambda *a: self.matched.emit(*a))
             try:
-                results, boxes = matcher.score_photos(self.index, self.refs, self.folders)
-                known = [(s, p) for s, p in results if s >= self.low]
-                if known:
-                    self.phase.emit(tr("先複製已掃描過嘅 {n} 張符合嘅相…", n=len(known)))
-                    live.copy_existing(known, boxes, self.stop_event,
-                                       progress_cb=lambda *a: self.progress.emit(*a))
                 self.phase.emit(tr("掃描新相…可以隨時停止,下次會由停低嗰度繼續。"))
                 res = scanner.scan([(f, True) for f in self.folders], self.index, self.engine,
                                    progress_cb=lambda *a: self.progress.emit(*a),
-                                   stop_event=self.stop_event, on_result=live,
+                                   stop_event=self.stop_event, on_result=live, on_cached_result=live,
                                    engine_factory=self.engine_factory, workers=self.threads)
-            except copier.DiskLow:
-                res = {"total": 0, "scanned": 0, "skipped": 0, "failed": 0, "disk_low": True, "stopped": False}
             finally:
                 live.close()
             res["copied"] = dict(live.counts)
@@ -139,7 +130,7 @@ class CopyWorker(QThread):
 
 
 class ExportWorker(QThread):
-    """Copies the reviewed final set into <search>/final/."""
+    """Copies matching photos into a new final export folder."""
     progress = Signal(int, int, str)
     done = Signal(dict, str)
     failed = Signal(str)

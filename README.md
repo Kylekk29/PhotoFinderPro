@@ -3,7 +3,7 @@
 <h1 align="center">Photo Finder Pro</h1>
 
 <p align="center">
-Find every photo of one person in your photo folders, using face matching that runs entirely on your own PC.<br>
+Find photos that may contain the same person, using face matching that runs entirely on your own PC.<br>
 Your originals are only read. Matches are <b>copied</b> to a results folder; nothing is moved, deleted or uploaded.
 </p>
 
@@ -27,8 +27,9 @@ You give it a few reference photos of a person, for example Grandpa at different
 - **Live and fast.** Photos are analysed on several CPU threads at once. Matches appear while the scan runs. You see progress, speed and time left. You can stop at any point and resume later.
 - **Fast review.** Double-click a result (or press **Enter**), then press **Y** for "it's them" or **N** for "not them", and it moves to the next photo. In the grid, **Ctrl+A** selects the page and **Y / N / U** mark or clear the selection. Marks are only labels; no file is ever deleted.
 - **Sort by similarity or date taken.** Date comes from the photo's EXIF data, or the file date if there is none, and is cached in the app's own index.
-- **Final export.** One click copies the reviewed set into `final\` inside the search's results folder.
+- **Final export.** Each export creates a new folder (`final`, `final_2`, and so on). The confirmation shows how many photos you approved and how many are unreviewed high-similarity matches.
 - **Better with use.** Add good results back as reference photos to improve matching. Photos with several people let you pick the right face.
+- **Bring your own reference photos.** Pick files, drag photos into the window, or paste an image with **Ctrl+V**. In the photo viewer, press **R** to use that photo as a reference. In History, choose **Reuse references** to start a separate search for the same person.
 - **Comfortable to use.**
   - Dark and light themes. The interface is in Simplified Chinese or English, and the installer asks in your system language.
   - Drag and drop folders and photos onto the window.
@@ -60,7 +61,7 @@ You give it a few reference photos of a person, for example Grandpa at different
 3. Open PowerShell in your Downloads folder and run (use the name of the file you downloaded):
 
    ```powershell
-   Get-FileHash .\PhotoFinderPro-1.0.1-x64-Setup.exe -Algorithm SHA256
+   Get-FileHash .\PhotoFinderPro-1.1.0-x64-Setup.exe -Algorithm SHA256
    ```
 
 4. Compare the `Hash` value with the line for that file in `SHA256SUMS.txt`. If they are identical (letters are not case-sensitive), the file is intact and is the one published here. If they differ, delete the file and download it again.
@@ -101,7 +102,7 @@ Build the release files (onedir build, self-test, zip, onefile build, self-test,
 cmd /c packaging\build.bat
 ```
 
-Outputs: `dist\PhotoFinderPro-1.0.1-x64-Setup.exe`, `dist\PhotoFinderPro-1.0.1-x64-Portable.exe`, `dist\PhotoFinderPro-1.0.1-x64.zip` and `dist\SHA256SUMS.txt`.
+Outputs: `dist\PhotoFinderPro-1.1.0-x64-Setup.exe`, `dist\PhotoFinderPro-1.1.0-x64-Portable.exe`, `dist\PhotoFinderPro-1.1.0-x64.zip` and `dist\SHA256SUMS.txt`.
 
 ## Project layout
 

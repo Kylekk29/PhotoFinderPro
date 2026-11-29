@@ -2,6 +2,7 @@
 import json
 import os
 import time
+from threading import Event
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -67,7 +68,7 @@ def test_apply_verdicts_moves_between_tiers():
 
 
 # ---- final export ------------------------------------------------------------------------------
-def test_export_final_copies_only_and_never_overwrites(tmp_path, make_photo):
+def test_export_final_creates_a_fresh_snapshot_without_overwriting(tmp_path, make_photo):
     a, b = make_photo("trip", "a.png", 5), make_photo("trip", "b.png", 6)
     before = {p: snap(p) for p in (a, b)}
     run_dir = tmp_path / "found" / "run"
@@ -75,20 +76,31 @@ def test_export_final_copies_only_and_never_overwrites(tmp_path, make_photo):
     counts, log = copier.export_final([(0.9, str(a)), (0.7, str(b))], run_dir, [str(tmp_path / "trip")])
     assert counts == {"copied": 2}
     finals = sorted((run_dir / "final").rglob("*.png"))
-    assert len(finals) == 2 and os.path.isfile(log)
+    assert [p.name for p in finals] == ["a.png", "b.png"] and log.is_file()
+    assert log == run_dir / "final_log.csv"
     assert {p: snap(p) for p in (a, b)} == before
-    # again: identical copies are recognised, nothing is duplicated or rewritten
-    stamp = {p: snap(p) for p in finals}
-    counts2, _ = copier.export_final([(0.9, str(a)), (0.7, str(b))], run_dir, [str(tmp_path / "trip")])
-    assert counts2 == {"already_there": 2} and {p: snap(p) for p in finals} == stamp
-    assert len(list((run_dir / "final").rglob("*.png"))) == 2
-    # a different file already sits at the destination: it stays, the new copy gets another name
-    target = finals[0]
-    target.write_bytes(b"not an image")
-    held = snap(target)
-    copier.export_final([(0.9, str(a)), (0.7, str(b))], run_dir, [str(tmp_path / "trip")])
-    assert snap(target) == held and {p: snap(p) for p in (a, b)} == before
-    assert len(list((run_dir / "final").rglob("*.png"))) == 3
+    previous = {p: snap(p) for p in (*finals, log)}
+    counts2, log2 = copier.export_final([(0.9, str(a))], run_dir, [str(tmp_path / "trip")])
+    assert counts2 == {"copied": 1}
+    assert log2 == run_dir / "final_2_log.csv" and log2.is_file()
+    next_snapshot = [p for p in (run_dir / "final_2").rglob("*") if p.is_file()]
+    assert [p.name for p in next_snapshot] == ["a.png"]
+    assert snap(next_snapshot[0])[0] == before[a][0]
+    assert {p: snap(p) for p in (*finals, log)} == previous
+    assert {p: snap(p) for p in (a, b)} == before
+
+
+def test_stopping_final_export_reports_partial_snapshot(tmp_path, make_photo):
+    a, b = make_photo("trip", "a.png", 5), make_photo("trip", "b.png", 6)
+    run_dir = tmp_path / "found" / "run"
+    stop = Event()
+    items = [(0.9, str(a)), (0.7, str(b))]
+    counts, log = copier.export_final(items, run_dir, [a.parent], lambda *_: stop.set(), stop)
+    assert counts == {"copied": 1, "stopped": 1}
+    assert len(log.read_text(encoding="utf-8-sig").splitlines()) == 2
+    assert [p.name for p in (run_dir / "final").rglob("*.png")] == ["a.png"]
+    assert copier.export_final(items, run_dir, [a.parent])[0] == {"copied": 2}
+    assert sorted(p.name for p in (run_dir / "final_2").rglob("*.png")) == ["a.png", "b.png"]
 
 
 def test_export_final_refuses_run_folder_inside_photos(tmp_path, make_photo):
@@ -155,7 +167,8 @@ def test_export_final_from_window(tmp_path, make_photo, home, monkeypatch):
     win.set_verdict(photos[0], "no")
     asked = []
     monkeypatch.setattr(ui.QMessageBox, "question", lambda *a, **k: (asked.append(a[2]), ui.QMessageBox.Yes)[1])
-    monkeypatch.setattr(os, "startfile", lambda p: None, raising=False)
+    opened = []
+    monkeypatch.setattr(os, "startfile", opened.append, raising=False)
     win.export_final()
     assert "1" in asked[0] and "final" in asked[0]
     assert _wait(app, lambda: win.worker.isFinished())
@@ -163,6 +176,14 @@ def test_export_final_from_window(tmp_path, make_photo, home, monkeypatch):
     final = os.path.join(win.run["run_dir"], "final")
     assert [f for _, _, fs in os.walk(final) for f in fs] == ["b.png"]
     assert win.b_start.isEnabled()
+    win.set_verdicts([photos[0]], "yes")
+    win.set_verdicts([photos[1]], "no")
+    win.export_final()
+    assert _wait(app, lambda: win.worker.isFinished())
+    app.processEvents()
+    next_final = os.path.join(win.run["run_dir"], "final_2")
+    assert [f for _, _, fs in os.walk(next_final) for f in fs] == ["a.png"]
+    assert [os.path.normpath(p) for p in opened] == [os.path.normpath(p) for p in (final, next_final)]
     win.close()
 
 
@@ -230,7 +251,7 @@ def test_theme_language_and_zoom_switches(tmp_path, make_photo, home):
         assert not any(b.isChecked() for b in win.presets.buttons.values())
         win.close()
         en = ui.MainWindow()                                   # next start is English
-        assert en.b_start.text() == "Start search" and en.tabs.tabText(0).startswith("Confirmed")
+        assert en.b_start.text() == "Start search" and en.tabs.tabText(0).startswith("Matches")
         en.close()
     finally:
         i18n.set_lang("zh")

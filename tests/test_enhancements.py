@@ -111,14 +111,18 @@ def test_window_geometry_round_trip(home):
     app = QApplication.instance() or QApplication([])
     win = ui.MainWindow()
     win.show()
-    win.resize(1180, 740)
+    available = win.screen().availableGeometry()
+    width = max(win.minimumWidth(), min(1180, available.width() - 40))
+    height = max(win.minimumHeight(), min(740, available.height() - 64))
+    win.resize(width, height)
     app.processEvents()
     win.close()   # the close event saves the window state
     assert settings.load()["geometry"]
     win2 = ui.MainWindow()
-    # (the offscreen screen is only 800 px wide, so Qt clamps the width to the 1100 minimum; height is exact)
-    assert (win2.width(), win2.height()) == (1100, 740)
-    win2.close()
+    try:
+        assert (win2.width(), win2.height()) == (width, height)
+    finally:
+        win2.close()
 
 
 # ---- sort by date taken ---------------------------------------------------------------------------

@@ -3,11 +3,12 @@
 Layout: top bar (search name, theme / language, stop / start), a sidebar of four setup cards, the result tabs
 with a live scan dashboard above them, a floating selection bar, a status footer and short toast messages.
 """
+import hashlib
 import os
 
 import numpy as np
-from PySide6.QtCore import QByteArray, QSize, Qt, QThreadPool, QTimer
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QSaveFile, QSize, Qt, QThreadPool, QTimer
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileDialog, QFrame, QHBoxLayout, QLineEdit,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QProgressBar, QScrollArea,
                                QSlider, QTabWidget, QVBoxLayout, QWidget)
@@ -47,8 +48,8 @@ class MainWindow(QWidget):
         self.setWindowTitle(APP)
         self.setStyleSheet(theme.qss())
         self.setAcceptDrops(True)
-        self.setMinimumSize(1100, 700)
-        self.resize(1360, 860)
+        self.setMinimumSize(960, 620)
+        self.resize(1280, 800)
         self._restore_geometry()
         self.index = Index()
         self._engine = None
@@ -61,6 +62,7 @@ class MainWindow(QWidget):
         self.thumb_size = self.cfg["thumb"]
         self.worker = None
         self._busy = False
+        self._force_reference_choice = False
         self._closed = False   # set in closeEvent: signals still queued from workers must then be ignored
         self.avatar_items, self.avatar_q = {}, {}
         self.pool = QThreadPool.globalInstance()
@@ -104,25 +106,16 @@ class MainWindow(QWidget):
         brand.addWidget(label(tr("100% 本機運算 · 私隱安全"), "brandsub"))
         tl.addWidget(self.logo)
         tl.addLayout(brand)
-        tl.addSpacing(18)
-        namebox = QFrame()
-        namebox.setObjectName("namebox")
-        namebox.setFixedWidth(360)
-        nl = QHBoxLayout(namebox)
-        nl.setContentsMargins(6, 2, 4, 2)
-        self.name_edit = QLineEdit()
-        self.name_edit.setPlaceholderText(tr("搵邊個?例如:公公"))
-        self.name_edit.editingFinished.connect(self._name_changed)
+        tl.addStretch(1)
         self.b_new = button(tr("新搜尋"), "ghost", icon="plus", tip=tr("開一個全新嘅搜尋(清空參考相同名)"))
         self.b_new.clicked.connect(self.new_search)
-        nl.addWidget(self.name_edit, 1)
-        nl.addWidget(self.b_new)
-        tl.addWidget(namebox)
-        tl.addStretch(1)
+        tl.addWidget(self.b_new)
         self.b_theme = button("", "icon", tip=tr("切換深色 / 淺色"))
         self.b_theme.clicked.connect(self.toggle_theme)
         self.b_lang = button("", "icon", icon="globe", tip=tr("切換語言 / Language"))
         self.b_lang.clicked.connect(self.toggle_lang)
+        self.b_theme.setAccessibleName(self.b_theme.toolTip())
+        self.b_lang.setAccessibleName(self.b_lang.toolTip())
         self._paint_toggles()
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
@@ -133,12 +126,9 @@ class MainWindow(QWidget):
         self.b_stop.clicked.connect(self.stop_task)
         for w in (self.b_theme, self.b_lang):
             tl.addWidget(w)
-        tl.addSpacing(6)
-        tl.addWidget(self.b_stop)
-        tl.addWidget(self.b_start)
 
-        # sidebar: four setup cards
-        self.card_folders = StepCard(1, tr("相片資料夾"), tr("可以直接拖資料夾入嚟,包括子資料夾"))
+        # Setup starts with the person, then the folders to search.
+        self.card_folders = StepCard(2, tr("相片資料夾"), tr("可以直接拖資料夾入嚟,包括子資料夾"))
         self.folder_list = QListWidget()
         self.folder_list.setFixedHeight(72)
         self.folder_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -151,7 +141,11 @@ class MainWindow(QWidget):
         self.card_folders.body.addWidget(self.folder_list)
         self.card_folders.body.addLayout(self._row(self.b_add, 1, self.b_rm))
 
-        self.card_refs = StepCard(2, tr("要搵嘅人"))
+        self.card_refs = StepCard(1, tr("要搵嘅人"))
+        self.name_edit = QLineEdit()
+        self.name_edit.setPlaceholderText(tr("搵邊個?例如:公公"))
+        self.name_edit.setAccessibleName(tr("搜尋名稱"))
+        self.name_edit.editingFinished.connect(self._name_changed)
         self.avatars = QListWidget()
         self.avatars.setObjectName("avatars")
         self.avatars.setViewMode(QListWidget.IconMode)
@@ -159,21 +153,28 @@ class MainWindow(QWidget):
         self.avatars.setGridSize(QSize(AVATAR + 8, AVATAR + 8))
         self.avatars.setMovement(QListWidget.Static)
         self.avatars.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.avatars.setFixedHeight(2 * (AVATAR + 8) + 6)
+        self.avatars.setFixedHeight(AVATAR + 16)
+        self.avatars.setAccessibleName(tr("參考相"))
         self.avatars.setContextMenuPolicy(Qt.ActionsContextMenu)
         act = QAction(tr("從參考相移除"), self.avatars)
         act.triggered.connect(self.remove_selected_ref)
         self.avatars.addAction(act)
         self.refs_label = label("", "hint", wrap=True)
         self.b_ref = button(tr("加入參考相"), icon="user-plus")
+        self.b_paste_ref = button(tr("貼上相片"), "ghost", tip=tr("由剪貼簿加入相片 (Ctrl+V)"))
         self.b_ref_rm = button(tr("移除所選"), "ghost")
         self.b_clear = button(tr("全部清除"), "ghost")
         self.b_ref.clicked.connect(self.add_refs)
+        self.b_paste_ref.clicked.connect(self.paste_reference)
+        self.paste_shortcut = QShortcut(QKeySequence.Paste, self)
+        self.paste_shortcut.activated.connect(self.paste_reference)
+        self.card_refs.body.addWidget(self.name_edit)
+        self.card_refs.body.addLayout(self._row(self.b_ref, self.b_paste_ref, 1))
         self.b_clear.clicked.connect(self.clear_refs)
         self.b_ref_rm.clicked.connect(self.remove_selected_ref)
         self.card_refs.body.addWidget(self.avatars)
         self.card_refs.body.addWidget(self.refs_label)
-        self.card_refs.body.addLayout(self._row(self.b_ref, 1, self.b_ref_rm, self.b_clear))
+        self.card_refs.body.addLayout(self._row(self.b_ref_rm, self.b_clear, 1))
 
         self.card_acc = StepCard(3, tr("準確度"), tr("越低越寬鬆,搵到更多但可能有錯。"))
         self.presets = Segmented([("loose", tr("寬鬆"), tr("搵到更多,但可能有錯")),
@@ -215,7 +216,13 @@ class MainWindow(QWidget):
         il = QVBoxLayout(inner)
         il.setContentsMargins(16, 16, 16, 16)
         il.setSpacing(12)
-        for c in (self.card_folders, self.card_refs, self.card_acc, self.card_out):
+        self.b_options = button(tr("進階設定"), "ghost")
+        self.b_options.setCheckable(True)
+        self.b_options.toggled.connect(self.card_acc.setVisible)
+        self.b_options.toggled.connect(self.card_out.setVisible)
+        self.card_acc.hide()
+        self.card_out.hide()
+        for c in (self.card_refs, self.card_folders, self.b_options, self.card_acc, self.card_out):
             il.addWidget(c)
         il.addWidget(self.run_label)
         il.addStretch(1)
@@ -225,9 +232,9 @@ class MainWindow(QWidget):
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setWidget(inner)
-        side = QFrame()
+        self.sidebar = side = QFrame()
         side.setObjectName("sidebar")
-        side.setFixedWidth(372)
+        side.setFixedWidth(328)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(0, 0, 0, 0)
         sl.addWidget(scroll)
@@ -243,9 +250,10 @@ class MainWindow(QWidget):
         for w in (self.grid_ok, self.grid_maybe, self.grid_rej):
             self.tabs.addTab(w, "")
         self.tabs.addTab(self.history, tr("搜尋歷史"))
-        corner = QWidget()
+        corner = QFrame()
+        corner.setObjectName("resultsbar")
         cl = QHBoxLayout(corner)
-        cl.setContentsMargins(0, 0, 0, 4)
+        cl.setContentsMargins(10, 6, 10, 6)
         cl.setSpacing(8)
         self.sort = Segmented([("score", tr("相似度"), tr("最相似嘅排最前")),
                                ("date", tr("拍攝日期"), tr("最新拍攝嘅排最前(讀取相片嘅 EXIF 日期,冇就用檔案日期)"))])
@@ -261,7 +269,7 @@ class MainWindow(QWidget):
         self.zoom.setValue(self.thumb_size)
         self.zoom.valueChanged.connect(self._zoom_changed)
         self.b_export_final = button(tr("匯出最終結果"), "primary", icon="export", color="#ffffff",
-                                     tip=tr("將確認嘅相複製到結果資料夾嘅 final 入面"))
+                                     tip=tr("將符合嘅相複製到新嘅 final 資料夾"))
         self.b_export_final.setStyleSheet("padding: 5px 16px;")   # fits the tab bar height
         self.b_export_final.clicked.connect(self.export_final)
         self.b_more = button("", "icon", icon="more", tip=tr("更多"))
@@ -278,7 +286,16 @@ class MainWindow(QWidget):
         self.act_unchecked.triggered.connect(self.export_unchecked)
         for w in (self.sort, self.zoom, self.b_export_final, self.b_more):
             cl.addWidget(w)
-        self.tabs.setCornerWidget(corner, Qt.TopRightCorner)
+        cl.insertStretch(2, 1)
+        command = QHBoxLayout()
+        self.b_setup = button(tr("搜尋設定"), "ghost", icon="folder")
+        self.b_setup.setCheckable(True)
+        self.b_setup.setChecked(True)
+        self.b_setup.toggled.connect(side.setVisible)
+        command.addWidget(self.b_setup)
+        command.addStretch(1)
+        command.addWidget(self.b_stop)
+        command.addWidget(self.b_start)
 
         # floating selection bar
         self.selbar = QFrame()
@@ -291,7 +308,8 @@ class MainWindow(QWidget):
         self.b_no = button(tr("唔係佢"), "no", icon="x", color="#ef4444")
         self.b_unmark = button(tr("清除標記"), "ghost")
         self.b_addref = button(tr("加入參考相"), "primary", icon="user-plus", color="#ffffff")
-        b_clear_sel = button(tr("取消選取"), "ghost")
+        b_clear_sel = button("", "icon", icon="x", tip=tr("取消選取"))
+        b_clear_sel.setAccessibleName(b_clear_sel.toolTip())
         self.b_yes.clicked.connect(lambda: self._mark_selected("yes"))
         self.b_no.clicked.connect(lambda: self._mark_selected("no"))
         self.b_unmark.clicked.connect(lambda: self._mark_selected(None))
@@ -304,12 +322,15 @@ class MainWindow(QWidget):
         self.selbar.hide()
         for g in self.grids:
             g.view.itemSelectionChanged.connect(self._sel_changed)
+        self.tabs.currentChanged.connect(self._sel_changed)
 
         self.area = _Area()
         main = QVBoxLayout(self.area)
         main.setContentsMargins(20, 14, 20, 12)
         main.setSpacing(10)
+        main.addLayout(command)
         main.addWidget(self.scan_panel)
+        main.addWidget(corner)
         main.addWidget(self.tabs, 1)
         main.addWidget(self.selbar)
         self.toast = Toast(self.area)
@@ -336,7 +357,8 @@ class MainWindow(QWidget):
         self.veil = DropVeil(self)
         for e in (self.name_edit, self.out_edit, self.history.filter):
             e.setAcceptDrops(False)   # a dropped folder must reach the window, not be pasted as text
-        self.busy_widgets = [self.b_new, self.name_edit, self.b_add, self.b_rm, self.b_ref, self.b_ref_rm,
+        self.busy_widgets = [self.b_new, self.name_edit, self.folder_list, self.b_add, self.b_rm, self.b_ref,
+                             self.b_ref_rm, self.b_paste_ref,
                              self.b_clear, self.b_start, self.b_addref, self.b_yes, self.b_no, self.b_unmark,
                              self.b_export_final, self.b_more, self.b_out, self.high, self.low, self.presets]
         self._set_tab_counts(0, 0, 0)
@@ -367,6 +389,8 @@ class MainWindow(QWidget):
             w.setEnabled(not busy)
         self.history.set_enabled(not busy)
         self.b_stop.setEnabled(busy and stoppable)
+        self.paste_shortcut.setEnabled(not busy)
+        self._update_steps()
         self._update_review_state()
 
     def say(self, text):
@@ -404,16 +428,23 @@ class MainWindow(QWidget):
         self.card_refs.set_done(len(self.refs) > 0)
         self.card_acc.set_done(True)
         self.card_out.set_done(bool(self.out_edit.text().strip()))
+        self.b_ref_rm.setEnabled(not self._busy and bool(self.ref_paths))
+        self.b_clear.setEnabled(not self._busy and bool(self.ref_paths))
+        self.b_start.setEnabled(not self._busy and bool(self.folders()) and len(self.refs) > 0)
+        if hasattr(self, "grid_ok"):
+            self.grid_ok.update_setup_shortcuts()
 
     def _update_refs_label(self):
         n = len(self.ref_paths)
-        self.refs_label.setText(tr("{n} 張參考相,{m} 個參考臉(連鏡像)。越多張、越多年份越準。", n=n, m=len(self.refs))
+        self.refs_label.setText(tr("參考相數量:{n}。可用唔同年份嘅清楚相片。", n=n)
                                 if n else tr("未有參考相。加入幾張清楚嘅正面相。"))
+        self.avatars.setVisible(bool(n))
         self.avatars.clear()
         self.avatar_items.clear()
         for path in self.ref_paths:
             it = QListWidgetItem(QIcon(circle(self.avatar_q.get(path))), "")
             it.setData(Qt.UserRole, path)
+            it.setData(Qt.AccessibleTextRole, os.path.basename(path))
             it.setToolTip(path + "\n" + tr("(撳選,再按「移除所選」或者右鍵移除)"))
             self.avatars.addItem(it)
             self.avatar_items[path] = it
@@ -582,7 +613,7 @@ class MainWindow(QWidget):
         return self.run
 
     def _name_changed(self):
-        if self.run:
+        if self.run and not self._closed:
             self.index.update_run(self.run["id"], name=self._run_name())
             self.run = self.index.get_run(self.run["id"])
             self._refresh_history()
@@ -603,6 +634,7 @@ class MainWindow(QWidget):
         self.refresh_results()
         self._refresh_history()
         self.tabs.setCurrentIndex(0)
+        self.b_setup.setChecked(True)
         self.say(tr("新搜尋:加入參考相同相片資料夾,再撳「開始搜尋」。"))
         self.save_settings()
 
@@ -633,6 +665,25 @@ class MainWindow(QWidget):
             QMessageBox.information(self, APP, tr("請先揀一個搜尋。"))
             return
         self.load_run(rid)
+
+    def reuse_selected_refs(self):
+        if self._busy:
+            return
+        rid = self.history.selected_id()
+        row = self.index.get_run(rid) if rid is not None else None
+        if row is None:
+            return
+        ref_paths, ref_counts, refs = matcher.load_refs(home=paths.run_dir(rid))
+        if not len(refs):
+            self.notify(tr("呢次搜尋冇可沿用嘅參考相。"))
+            return
+        self.new_search()
+        self.name_edit.setText(row["name"])
+        self.ref_paths, self.ref_counts, self.refs = ref_paths, ref_counts, refs
+        self._persist_refs()
+        self._update_refs_label()
+        self.refresh_results()
+        self.say(tr("已沿用參考相。揀資料夾後就可以開始搜尋。"))
 
     def open_selected_run_folder(self):
         rid = self.history.selected_id()
@@ -693,22 +744,71 @@ class MainWindow(QWidget):
         if files:
             self._build_refs([os.path.normpath(f) for f in files])
 
+    def paste_reference(self):
+        if self._busy:
+            return
+        clipboard = QApplication.clipboard()
+        mime = clipboard.mimeData()
+        if mime is not None and mime.hasUrls():
+            photos = [os.path.normpath(url.toLocalFile()) for url in mime.urls()
+                      if url.isLocalFile() and os.path.splitext(url.toLocalFile())[1].lower() in SUPPORTED_EXTS]
+            if photos:
+                self._build_refs(photos)
+                return
+        image = clipboard.image()
+        if image.isNull():
+            self.notify(tr("剪貼簿冇相片可以加入。"))
+            return
+        data = QBuffer()
+        data.open(QIODevice.WriteOnly)
+        if not image.save(data, "PNG"):
+            self.notify(tr("未能匯入剪貼簿嘅相片。"))
+            return
+        contents = bytes(data.data())
+        path = paths.app_home() / "reference_imports" / (hashlib.sha256(contents).hexdigest() + ".png")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.is_file():
+                file = QSaveFile(str(path))
+                if not file.open(QIODevice.WriteOnly) or file.write(contents) != len(contents) or not file.commit():
+                    raise OSError(file.errorString())
+        except OSError:
+            self.notify(tr("未能匯入剪貼簿嘅相片。"))
+            return
+        self._build_refs([str(path)])
+
     def add_selected_as_refs(self):
-        sel = self.grid_ok.selected_paths() + self.grid_maybe.selected_paths()
+        sel = self._selected() if self.tabs.currentWidget() in (self.grid_ok, self.grid_maybe) else []
         if not sel:
             QMessageBox.information(self, APP, tr("請先喺結果入面揀相。"))
             return
-        self._build_refs(sel)
+        self._build_refs(sel, confirm_group=True)
 
-    def _build_refs(self, image_paths):
+    def add_result_as_reference(self, path):
+        if not self._busy and self.verdicts.get(path) != "no":
+            self._build_refs([path], confirm_group=True)
+
+    def _build_refs(self, image_paths, confirm_group=False):
+        if self._busy:
+            return
+        known = {os.path.normcase(os.path.abspath(path)) for path in self.ref_paths}
+        pending = {}
+        for path in image_paths:
+            key = os.path.normcase(os.path.abspath(path))
+            if key not in known:
+                pending.setdefault(key, path)
+        if not pending:
+            self.notify(tr("呢啲相已經係參考相。"))
+            return
         try:
             eng = self.engine()
         except Exception as e:
             QMessageBox.critical(self, APP, tr("載入人臉模型失敗:{e}", e=e))
             return
+        self._force_reference_choice = confirm_group
         self.set_busy(True, stoppable=False)
         self.say(tr("正在分析參考相…"))
-        self.worker = workers.RefWorker(eng, image_paths)
+        self.worker = workers.RefWorker(eng, list(pending.values()))
         self.worker.done.connect(self._refs_analysed)
         self.worker.failed.connect(self._task_failed)
         self.worker.start()
@@ -729,7 +829,7 @@ class MainWindow(QWidget):
         for item in items:
             if item["path"] in self.ref_paths or item["path"] in used:
                 continue  # already a reference: adding it again would double its weight
-            idx = matcher.auto_pick(item["faces"], known)
+            idx = None if self._force_reference_choice and len(item["faces"]) > 1 else matcher.auto_pick(item["faces"], known)
             if idx is None:
                 idx = self._ask_face(item)
             if idx is None:
@@ -754,11 +854,16 @@ class MainWindow(QWidget):
         self.set_busy(False)
         self._clear_selection()
         extra = []
-        if notes:
-            extra.append(tr("{n} 張冇揾到人臉", n=len(notes)))
+        no_face = sum(note.endswith(": no face found") for note in notes)
+        if no_face:
+            extra.append(tr("{n} 張冇揾到人臉", n=no_face))
+        if len(notes) > no_face:
+            extra.append(tr("{n} 張相片無法讀取", n=len(notes) - no_face))
         if skipped:
             extra.append(tr("略過 {n} 張", n=len(skipped)))
-        msg = tr("參考相已更新。") + ("(" + ";".join(extra) + ")" if extra else "")
+        msg = (tr("已加入 {n} 張參考相。", n=len(used)) if used else tr("未有加入參考相。"))
+        if extra:
+            msg += " " + " · ".join(extra)
         self.say(msg)
         self.notify(msg)
         self.refresh_results()
@@ -857,27 +962,30 @@ class MainWindow(QWidget):
             self.refresh_results()
 
     def _selected(self):
-        return [p for g in self.grids for p in g.selected_paths()]
+        grid = self.tabs.currentWidget()
+        return grid.selected_paths() if grid in self.grids else []
 
-    def _sel_changed(self):
+    def _sel_changed(self, *_):
         n = len(self._selected())
         self.selbar.setVisible(n > 0)
         self.sel_label.setText(tr("已選 {n} 張", n=n))
         self._update_review_state()
 
     def _clear_selection(self):
-        for g in self.grids:
-            g.view.clearSelection()
+        grid = self.tabs.currentWidget()
+        if grid in self.grids:
+            grid.view.clearSelection()
 
     def _update_review_state(self):
         ok = self.run is not None and not self._busy
+        self.b_export_final.setEnabled(ok and bool(self.grid_ok.items))
         tip = "" if ok else tr("完成一次搜尋之後先可以標記")
         for b in (self.b_yes, self.b_no, self.b_unmark):
             b.setEnabled(ok)
             b.setToolTip(tip)
 
     def _set_tab_counts(self, a, b, c):
-        for i, (key, n) in enumerate(((tr("確認 {n}"), a), (tr("待你確認 {n}"), b), (tr("已排除 {n}"), c))):
+        for i, (key, n) in enumerate(((tr("符合 {n}"), a), (tr("待你確認 {n}"), b), (tr("已排除 {n}"), c))):
             self.tabs.setTabText(i, key.format(n=n))
 
     def refresh_results(self):
@@ -981,27 +1089,32 @@ class MainWindow(QWidget):
         if self._closed:
             return
         self.set_busy(False)
-        msg = tr("完成:共 {total} 張,新掃描 {scanned},跳過 {skipped},失敗 {failed};已複製 {copied}。",
-                 total=res["total"], scanned=res["scanned"], skipped=res["skipped"], failed=res["failed"],
-                 copied=res.get("copied", {}))
+        msg = tr("共 {total} 張 · 掃描 {scanned} · 沿用快取 {skipped} · 失敗 {failed}",
+                 total=res["total"], scanned=res["scanned"], skipped=res["skipped"], failed=res["failed"])
         title = tr("搜尋完成")
+        folder_errors = res.get("folder_errors", [])
+        if folder_errors:
+            msg += "\n" + tr("無法讀取嘅資料夾:{folders}", folders=", ".join(folder_errors))
+        incomplete = bool(res["failed"] or folder_errors)
+        if incomplete:
+            title = tr("搜尋完成,有項目未能檢查")
         if res["disk_low"]:
             msg = tr("輸出磁碟剩餘空間不足,已停止。") + msg
             title = tr("磁碟空間不足,已停止")
         if res["stopped"]:
             msg = tr("已停止。") + msg
             title = tr("已停止")
-        self.say(msg)
+        self.say(title)
         self.refresh_results()
         a, b = len(self.grid_ok.items), len(self.grid_maybe.items)
         self.scan_panel.set_found(a, b)
         self.scan_panel.finish(title, msg)
         if self.run:
-            self.index.update_run(self.run["id"], finished=0 if res["stopped"] or res["disk_low"] else 1,
+            self.index.update_run(self.run["id"], finished=int(not (incomplete or res["stopped"] or res["disk_low"])),
                                   confirmed=a, maybe=b)
             self._write_run_json()
             self._refresh_history()
-        self.notify(f"{title}:" + tr("{a} 張確認 + {b} 張待你確認", a=a, b=b), 5000)
+        self.notify(f"{title}: " + tr("{a} 張符合 + {b} 張待你確認", a=a, b=b), 5000)
         QApplication.alert(self)
 
     def _task_failed(self, err):
@@ -1019,18 +1132,21 @@ class MainWindow(QWidget):
 
     # ---- copy / export ------------------------------------------------------------------------
     def copy_results(self):
-        confirmed, maybe = self.grid_ok.items, self.grid_maybe.items
+        folders = self.folders()
+        in_scope = matcher.folder_filter(folders)
+        confirmed = [item for item in self.grid_ok.items if in_scope(item[1])]
+        maybe = [item for item in self.grid_maybe.items if in_scope(item[1])]
         if not (confirmed or maybe):
             QMessageBox.information(self, APP, tr("冇結果可以複製。"))
             return
         try:
-            run = self._ensure_run(self.folders())
+            run = self._ensure_run(folders)
         except Exception as e:
             QMessageBox.critical(self, APP, str(e))
             return
         self.set_busy(True)
         self.scan_panel.start(tr("複製結果"))
-        self.worker = workers.CopyWorker(confirmed, maybe, run["run_dir"], self.folders())
+        self.worker = workers.CopyWorker(confirmed, maybe, run["run_dir"], folders)
         self.worker.progress.connect(self._scan_progress)
         self.worker.done.connect(self._copy_done)
         self.worker.failed.connect(self._task_failed)
@@ -1046,27 +1162,30 @@ class MainWindow(QWidget):
         self.notify(tr("複製完成"))
 
     def export_final(self):
-        """Copy the reviewed confirmed set into <search>\\final\\ (copy only; nothing else is touched)."""
+        """Copy the selected search's matches into a new export folder."""
         if self.run is None:
             QMessageBox.information(self, APP, tr("請先完成一次搜尋,再匯出最終結果。"))
             return
-        items = list(self.grid_ok.items)
+        folders = self.folders()
+        in_scope = matcher.folder_filter(folders)
+        items = [item for item in self.grid_ok.items if in_scope(item[1])]
         if not items:
-            QMessageBox.information(self, APP, tr("冇確認嘅相可以匯出。"))
+            QMessageBox.information(self, APP, tr("冇符合嘅相可以匯出。"))
             return
-        final_dir = os.path.join(self.run["run_dir"], copier.FINAL_DIR)
-        ask = QMessageBox.question(self, APP, tr("會將 {n} 張確認相複製到\n{d}\\。待確認嘅 {m} 張同已排除嘅唔會包括。原相唔會改動。",
-                                                 n=len(items), d=final_dir, m=len(self.grid_maybe.items)))
+        manual = sum(self.verdicts.get(path) == "yes" for _, path in items)
+        ask = QMessageBox.question(self, APP, tr("會喺 {d} 建立新嘅 final 資料夾,匯出 {n} 張相。"
+                                                 "\n{a} 張由你確認,{b} 張係未確認嘅高相似度結果。",
+                                                 d=self.run["run_dir"], n=len(items), a=manual, b=len(items) - manual))
         if ask != QMessageBox.Yes:
             return
         try:
-            copier.validate_output_root(self.run["run_dir"], self.folders())
+            copier.validate_output_root(self.run["run_dir"], folders)
         except Exception as e:
             QMessageBox.critical(self, APP, str(e))
             return
         self.set_busy(True)
         self.scan_panel.start(tr("匯出最終結果"))
-        self.worker = workers.ExportWorker(items, self.run["run_dir"], self.folders())
+        self.worker = workers.ExportWorker(items, self.run["run_dir"], folders)
         self.worker.progress.connect(self._scan_progress)
         self.worker.done.connect(self._export_done)
         self.worker.failed.connect(self._task_failed)
@@ -1077,24 +1196,32 @@ class MainWindow(QWidget):
             return
         self.set_busy(False)
         n = counts.get("copied", 0) + counts.get("already_there", 0)
-        msg = tr("匯出完成 {c};記錄:{log}", c=counts, log=log)
-        self.scan_panel.finish(tr("匯出完成"), msg)
+        if counts.get("stopped"):
+            title = tr("已停止")
+        elif counts.get("ERROR") or counts.get("HASH_MISMATCH"):
+            title = tr("匯出完成,有相片未能複製")
+        else:
+            title = tr("匯出完成")
+        msg = f"{title}. " + tr("已匯出 {n} 張;記錄:{log}", n=n, log=log)
+        self.scan_panel.finish(title, msg)
         self.say(msg)
-        self.notify(tr("已匯出 {n} 張到 final 資料夾", n=n), 5000)
+        self.notify(title, 5000)
         QApplication.alert(self)
-        final_dir = os.path.join(self.run["run_dir"], copier.FINAL_DIR) if self.run else ""
-        if final_dir and os.path.isdir(final_dir) and QMessageBox.question(
-                self, APP, tr("匯出完成。要開啟 final 資料夾嗎?")) == QMessageBox.Yes:
+        final_dir = os.path.splitext(log)[0].removesuffix("_log")
+        if n and os.path.isdir(final_dir) and QMessageBox.question(
+                self, APP, tr("要開啟今次匯出嘅資料夾嗎?")) == QMessageBox.Yes:
             os.startfile(final_dir)
 
     def export_unchecked(self):
-        rows = self.index.paths_with_status("noface", "error", "unsupported")
+        folders = self.folders()
+        in_scope = matcher.folder_filter(folders)
+        rows = [row for row in self.index.paths_with_status("noface", "error", "unsupported") if in_scope(row[0])]
         if not rows:
             QMessageBox.information(self, APP, tr("冇無法檢查嘅相。"))
             return
         try:
             root = self.run["run_dir"] if self.run else self.output_root()
-            copier.validate_output_root(root, self.folders())
+            copier.validate_output_root(root, folders)
             log = copier.write_csv(copier.unique_path(root, "unchecked_photos", ".csv"), ["path", "status"], rows, root)
             self.say(tr("已匯出 {n} 張:{log}", n=len(rows), log=log))
             self.notify(tr("已匯出無法檢查清單"))

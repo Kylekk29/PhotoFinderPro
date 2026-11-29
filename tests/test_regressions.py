@@ -46,9 +46,9 @@ def test_error_photo_is_retried_on_every_scan(tmp_path, home):
     bad = d / "b.png"
     bad.write_bytes(b"not an image yet")
     idx, eng = index_mod.Index(), FakeEngine()
-    assert scanner.scan(str(d), idx, eng)["scanned"] == 1
+    assert scanner.scan(str(d), idx, eng)["failed"] == 1
     again = scanner.scan(str(d), idx, eng)
-    assert again["scanned"] == 1 and again["skipped"] == 0
+    assert again["failed"] == 1 and again["skipped"] == 0
     Image.new("RGB", (64, 64), (5, 5, 5)).save(bad)       # the cause went away (same name, now readable)
     assert scanner.scan(str(d), idx, eng)["scanned"] == 1 and idx.stats() == {"ok": 1}
 

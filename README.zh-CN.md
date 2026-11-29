@@ -20,7 +20,8 @@
 - **实时且快速。** 照片由多个 CPU 线程并行分析,扫描过程中就能看到匹配结果,并显示进度、速度和剩余时间。可随时停止,稍后继续。
 - **快速复核。** 双击一张结果(或按 **Enter**),再按 **Y** 表示“是此人”、按 **N** 表示“不是此人”,随即跳到下一张。在网格中,**Ctrl+A** 全选本页,**Y / N / U** 用于标记或清除所选照片的标记。标记只是标签,不会删除任何文件。
 - **按相似度或拍摄日期排序。** 日期取自照片的 EXIF 信息,没有则使用文件日期,并缓存在程序自己的索引中。
-- **导出最终结果。** 一键把复核后的照片复制到本次搜索结果文件夹下的 `final\`。
+- **导出最终结果。** 每次导出都会创建新文件夹（`final`、`final_2` 等）。确认窗口会分别显示由你确认的照片数量，以及未经确认的高相似度照片数量。
+- **加入参考照片。** 可以选择文件、拖入照片，或按 **Ctrl+V** 粘贴图片。在看图窗口按 **R** 可以将当前照片用作参考。在搜索历史中选择 **沿用参考照片** 可以为同一个人开始新的搜索。
 - **越用越准。** 可把好的结果加回为参考照片来提升匹配效果。一张照片中有多个人时,可以选择正确的那张脸。
 - **使用舒适。**
   - 深色与浅色主题。界面为简体中文或英文,安装向导会按系统语言显示。
@@ -53,7 +54,7 @@
 3. 在下载目录中打开 PowerShell,运行下面的命令(文件名换成您实际下载的文件):
 
    ```powershell
-   Get-FileHash .\PhotoFinderPro-1.0.1-x64-Setup.exe -Algorithm SHA256
+   Get-FileHash .\PhotoFinderPro-1.1.0-x64-Setup.exe -Algorithm SHA256
    ```
 
 4. 将输出的 `Hash` 与 `SHA256SUMS.txt` 中对应文件的那一行比较(不区分大小写)。完全一致,说明文件完整且就是这里发布的版本;不一致,请删除后重新下载。
@@ -94,7 +95,7 @@ venv\Scripts\python -m pytest -q -p no:cacheprovider tests
 cmd /c packaging\build.bat
 ```
 
-输出文件:`dist\PhotoFinderPro-1.0.1-x64-Setup.exe`、`dist\PhotoFinderPro-1.0.1-x64-Portable.exe`、`dist\PhotoFinderPro-1.0.1-x64.zip` 和 `dist\SHA256SUMS.txt`。
+输出文件:`dist\PhotoFinderPro-1.1.0-x64-Setup.exe`、`dist\PhotoFinderPro-1.1.0-x64-Portable.exe`、`dist\PhotoFinderPro-1.1.0-x64.zip` 和 `dist\SHA256SUMS.txt`。
 
 ## 局限
 

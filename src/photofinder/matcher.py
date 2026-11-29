@@ -72,25 +72,26 @@ def mirror_embedding(box, flipped_faces, width):
     return best
 
 
-def _under(path, prefixes):
-    return os.path.normcase(os.path.normpath(path)).startswith(prefixes)
+def folder_filter(folders):
+    """Return a predicate for paths under the selected folder roots."""
+    prefixes = tuple(os.path.normcase(os.path.abspath(f)).rstrip("\\/") + os.sep for f in folders)
+    return lambda path: os.path.normcase(os.path.abspath(path)).startswith(prefixes)
 
 
 def score_photos(index, refs, folders=None):
     """([(cosine_score, path)] highest first, {path: best face box}).
 
-    `folders` (when non-empty) limits the results to photos inside those folders. The folder name is
+    `folders` limits the results to photos inside those folders. None searches the entire index. The folder name is
     matched as a whole path part, so F:\\Photos\\Trip does not pick up F:\\Photos\\Trips.
     """
-    paths_, mat, boxes = index.embeddings()
-    if len(paths_) == 0 or len(refs) == 0:
+    if len(refs) == 0:
+        return [], {}
+    paths_, mat, boxes = index.embeddings(path_filter=None if folders is None else folder_filter(folders))
+    if len(paths_) == 0:
         return [], {}
     sims = (mat @ np.asarray(refs, np.float32).T).max(axis=1)
-    prefixes = tuple(os.path.normcase(os.path.normpath(f)).rstrip("\\/") + os.sep for f in folders) if folders else None
     best, best_box = {}, {}
     for p, s, b in zip(paths_, sims, boxes):
-        if prefixes is not None and not _under(p, prefixes):
-            continue
         s = float(s)
         if p not in best or s > best[p]:
             best[p], best_box[p] = s, b

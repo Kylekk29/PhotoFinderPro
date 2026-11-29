@@ -119,4 +119,4 @@ def test_parallel_engine_errors_dont_stop_scan(tmp_path, make_photo, home):
     _photos(make_photo, 5)
     idx = index_mod.Index()
     r = scanner.scan(str(tmp_path / "a"), idx, FakeEngine(), engine_factory=lambda: 1 / 0, workers=3)
-    assert r["scanned"] == 5 and idx.stats() == {"error": 5}
+    assert r["scanned"] == 0 and r["failed"] == 5 and idx.stats() == {"error": 5}

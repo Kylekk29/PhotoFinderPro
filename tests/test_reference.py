@@ -1,5 +1,6 @@
 """Reference photos: automatic mirror copy, and choosing the right face when a photo has several people."""
 import os
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -114,4 +115,51 @@ def test_window_adds_chosen_face_and_its_mirror(tmp_path, home):
     assert asked == [item["path"]]                 # no references yet: the user was asked
     assert len(win.refs) == 2                      # chosen face + its mirror
     assert float(win.refs[0] @ REF) > 0.99
+    win.close()
+
+
+def test_pasted_image_is_saved_and_duplicate_is_reused(home, monkeypatch):
+    from PySide6.QtCore import QMimeData
+    from PySide6.QtGui import QColor, QImage
+    from photofinder import ui
+
+    class Clipboard:
+        def mimeData(self):
+            return QMimeData()
+
+        def image(self):
+            image = QImage(64, 64, QImage.Format_RGB32)
+            image.fill(QColor(5, 5, 5))
+            return image
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(QApplication, "clipboard", staticmethod(Clipboard))
+    win = ui.MainWindow()
+    win._engine = FakeEngine()
+    win.paste_reference()
+    assert win.worker is not None and win.worker.wait(5000)
+    app.processEvents()
+    assert not win._busy and len(win.ref_paths) == 1
+    assert list((home / "reference_imports").glob("*.png")) == [Path(win.ref_paths[0])]
+    assert matcher.load_refs()[0] == win.ref_paths
+    worker = win.worker
+    win.paste_reference()
+    assert win.worker is worker and len(win.ref_paths) == 1
+    win.close()
+
+
+def test_reuse_references_creates_new_search_draft(home, make_photo):
+    from photofinder import paths, ui
+
+    app = QApplication.instance() or QApplication([])
+    ref = str(make_photo("refs", "person.png", 5))
+    win = ui.MainWindow()
+    run_id = win.index.create_run("Person", [], home / "old-results", .3, .5)
+    matcher.save_refs([ref], [1], np.vstack([REF]), home=paths.run_dir(run_id))
+    win._refresh_history()
+    win.history.list.item(0).setSelected(True)
+    win.reuse_selected_refs()
+    assert win.run is None and win.name_edit.text() == "Person"
+    assert win.ref_paths == [ref] == matcher.load_refs()[0]
+    assert win.index.get_run(run_id)["run_dir"] == str(home / "old-results")
     win.close()

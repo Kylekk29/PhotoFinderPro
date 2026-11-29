@@ -34,14 +34,18 @@ class HistoryPanel(QWidget):
             el.addSpacing(6)
         el.addStretch(2)
         self.b_open = button(tr("開啟呢個搜尋"), "primary")
+        self.b_reuse = button(tr("沿用參考相"), "ghost", icon="user-plus",
+                              tip=tr("用呢個人嘅參考相開新搜尋"))
         self.b_folder = button(tr("開啟結果資料夾"), icon="open")
         self.b_forget = button(tr("移除紀錄"), "ghost", icon="trash", tip=tr("只係移除紀錄,唔會刪除結果資料夾同相片"))
         self.b_open.clicked.connect(self.win.open_selected_run)
+        self.b_reuse.clicked.connect(self.win.reuse_selected_refs)
         self.b_folder.clicked.connect(self.win.open_selected_run_folder)
         self.b_forget.clicked.connect(self.win.forget_selected_run)
         row = QHBoxLayout()
         row.addWidget(self.b_forget)
         row.addStretch(1)
+        row.addWidget(self.b_reuse)
         row.addWidget(self.b_folder)
         row.addWidget(self.b_open)
         lay = QVBoxLayout(self)
@@ -83,5 +87,5 @@ class HistoryPanel(QWidget):
         return items[0].data(Qt.UserRole) if items else None
 
     def set_enabled(self, enabled):
-        for b in (self.b_open, self.b_folder, self.b_forget):
+        for b in (self.b_open, self.b_reuse, self.b_folder, self.b_forget):
             b.setEnabled(enabled)

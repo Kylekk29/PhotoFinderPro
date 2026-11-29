@@ -1,6 +1,6 @@
 ﻿; Inno Setup 6 script. Build: ISCC packaging\installer.iss  (after the onedir build exists in dist\PhotoFinderPro)
 #define AppName "Photo Finder Pro"
-#define AppVersion "1.0.1"
+#define AppVersion "1.1.0"
 #define AppExe "PhotoFinderPro.exe"
 
 [Setup]

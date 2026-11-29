@@ -165,9 +165,13 @@ class ScanPanel(QFrame):
         lay.setSpacing(8)
         lay.addLayout(top)
         lay.addWidget(self.phase)
-        lay.addWidget(bar)
-        lay.addSpacing(4)
-        lay.addLayout(grid)
+        self.activity = QWidget()
+        active = QVBoxLayout(self.activity)
+        active.setContentsMargins(0, 0, 0, 0)
+        active.setSpacing(12)
+        active.addWidget(bar)
+        active.addLayout(grid)
+        lay.addWidget(self.activity)
         self.hide()
 
     def start(self, title):
@@ -177,10 +181,11 @@ class ScanPanel(QFrame):
         for v in self.stats.values():
             v.setText("–")
         self.bar.setMaximum(0)
+        self.activity.show()
         self.show()
 
     def set_phase(self, text):
-        self.samples.clear()   # copying known matches and scanning new photos run at very different speeds
+        self.samples.clear()
         self.phase.setText(text)
 
     def progress(self, i, total):
@@ -203,16 +208,12 @@ class ScanPanel(QFrame):
 
     def set_found(self, confirmed, maybe):
         self.stats["found"].setText(f"{confirmed} + {maybe}")
-        self.stats["found"].setToolTip(tr("{a} 張確認 + {b} 張待你確認", a=confirmed, b=maybe))
+        self.stats["found"].setToolTip(tr("{a} 張符合 + {b} 張待你確認", a=confirmed, b=maybe))
 
     def finish(self, title, phase):
         self.title.setText(title)
         self.phase.setText(phase)
-        self.stats["speed"].setText("–")
-        self.stats["eta"].setText("–")
-        if self.bar.maximum() == 0:
-            self.bar.setMaximum(1)
-        self.bar.setValue(self.bar.maximum())
+        self.activity.hide()
 
 
 class DropVeil(QLabel):

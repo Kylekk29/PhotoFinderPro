@@ -10,7 +10,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from conftest import FakeEngine, REF
-from photofinder import copier, index as index_mod, matcher, settings
+from photofinder import copier, index as index_mod, matcher, scanner, settings, workers
 
 OTHER_REF = np.zeros(128, np.float32)
 OTHER_REF[2] = 1.0   # matches the "7" photos in the fake engine
@@ -76,6 +76,30 @@ def test_each_search_gets_its_own_folder_and_a_second_search_over_scanned_photos
     assert (tmp_path / "found" / os.path.basename(run1) / "live_copy_log.csv").exists()
     assert (tmp_path / "found" / os.path.basename(run2) / "live_copy_log.csv").exists()
     win.close()
+
+
+@pytest.mark.parametrize("threads", [1, 3])
+def test_new_search_only_copies_current_photo_contents(tmp_path, make_photo, home, threads):
+    matching = make_photo("trip", "unchanged.png", 5)
+    make_photo("trip", "replaced.png", 5)
+    missing = make_photo("trip", "removed.png", 5)
+    index, engine = index_mod.Index(), FakeEngine()
+    scanner.scan(matching.parent, index, engine)
+    make_photo("trip", "replaced.png", 0, size=(80, 80))
+    missing.unlink()
+
+    output = tmp_path / "found"
+    worker = workers.ScanWorker([str(matching.parent)], index, engine, np.vstack([REF]),
+                                0.3, 0.5, output, threads=threads)
+    worker.engine_factory = FakeEngine
+    completed, errors = [], []
+    worker.done.connect(completed.append)
+    worker.failed.connect(errors.append)
+    worker.run()
+
+    assert not errors and completed[0]["copied"] == {"confirmed": 1}
+    assert completed[0]["scanned"] == completed[0]["skipped"] == 1
+    assert [p.name for p in output.rglob("*.png")] == [matching.name]
 
 
 def test_start_on_an_open_search_continues_in_the_same_folder(tmp_path, make_photo, home):
